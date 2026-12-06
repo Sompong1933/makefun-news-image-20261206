@@ -1,79 +1,39 @@
-#!/usr/bin/env python3
-"""Copy the bounty image to the make.fun output directory.
+"""Copy entry.png next to this script into the output directory.
 
-The entry image lives beside this script. This program does nothing
-fancy: it locates that image, and places an exact copy of it where
-the runner expects output to land. No network, no image processing,
-no changes to the bytes at all.
+The output directory is the first command-line argument when given,
+otherwise the MAKEFUN_OUTPUT_DIR environment variable, otherwise
+/output. The directory is created when it does not exist yet.
+Exits 1 with a message on stderr when entry.png is missing.
 """
 
 import os
 import shutil
 import sys
-
-IMAGE_NAME = "entry.png"
-FALLBACK_OUTPUT_DIR = "/output"
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+from pathlib import Path
 
 
-def check_png_copy(source, destination):
-    """Confirm the copy is a real PNG of the same size as the source.
-
-    Returns an error string, or None when everything checks out.
-    """
-    source_size = os.path.getsize(source)
-    if not os.path.isfile(destination):
-        return f"output file missing after copy: {destination}"
-    if os.path.getsize(destination) != source_size:
-        return (
-            f"output size {os.path.getsize(destination)} does not match "
-            f"source size {source_size}"
-        )
-    with open(destination, "rb") as handle:
-        header = handle.read(len(PNG_SIGNATURE))
-    if header != PNG_SIGNATURE:
-        return "output does not start with the PNG signature"
-    return None
-
-
-def locate_image():
-    """Return the path of the image sitting next to this script."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(here, IMAGE_NAME)
-
-
-def choose_output_dir():
-    """Pick the output directory, honouring the runner's env var."""
-    wanted = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if wanted:
-        return wanted
-    return FALLBACK_OUTPUT_DIR
-
-
-def main():
-    source = locate_image()
-
-    if not os.path.isfile(source):
-        print(f"error: {IMAGE_NAME} not found next to this script ({source})", file=sys.stderr)
+def main(argv):
+    script_dir = Path(__file__).resolve().parent
+    source = script_dir / "entry.png"
+    if not source.is_file():
+        print(f"error: entry.png not found next to main.py ({source})", file=sys.stderr)
         return 1
-
-    out_dir = choose_output_dir()
-    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
-        print(f"error: output path exists and is not a directory: {out_dir}", file=sys.stderr)
-        return 1
-    os.makedirs(out_dir, exist_ok=True)
-
-    destination = os.path.join(out_dir, IMAGE_NAME)
+    if len(argv) > 1:
+        out_dir = Path(argv[1])
+    elif os.environ.get("MAKEFUN_OUTPUT_DIR"):
+        out_dir = Path(os.environ["MAKEFUN_OUTPUT_DIR"])
+    else:
+        out_dir = Path("/output")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    destination = out_dir / "entry.png"
     shutil.copyfile(source, destination)
-
-    problem = check_png_copy(source, destination)
-    if problem is not None:
-        print(f"error: copied file failed verification: {problem}", file=sys.stderr)
+    size = destination.stat().st_size
+    if size != source.stat().st_size:
+        print(f"error: copied file size mismatch ({size} bytes)", file=sys.stderr)
         return 1
-
-    print(f"copied {source} -> {destination} ({os.path.getsize(source)} bytes, PNG verified)")
+    print(f"Copied entry.png to {destination} ({size} bytes)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main(sys.argv))
